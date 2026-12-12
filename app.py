@@ -188,6 +188,24 @@ def show_evaluation_tab() -> None:
         st.success("A trained model is available in this session. Choose Trained model on the review tab to use it.")
 
 
+def show_onboarding() -> None:
+    st.title("Resume Screener")
+    st.subheader("Before you begin")
+    st.write("Compare resume text with a role description using transparent text-matching signals.")
+    st.info("Uploaded files and any trained model stay in this app session; this app does not save them to a database.")
+    st.warning("Scores are assistive review signals, not measures of candidate quality or hiring recommendations.")
+
+    acknowledged = st.checkbox("I understand the limits of automated resume matching.")
+    if st.button("Continue to Resume Screener", type="primary", disabled=not acknowledged):
+        st.session_state["onboarding_complete"] = True
+        st.rerun()
+
+
+if not st.session_state.get("onboarding_complete", False):
+    show_onboarding()
+    st.stop()
+
+
 st.title("Resume Screener")
 st.caption("Local resume-to-role text matching with an optional, measurable training path")
 review_tab, evaluation_tab = st.tabs(["Review resumes", "Train & evaluate"])
