@@ -15,7 +15,7 @@ from screener import (
 )
 
 
-st.set_page_config(page_title="Resume Screener", page_icon="📄", layout="wide")
+st.set_page_config(page_title="Resume Screener | Resume-to-Role Review", page_icon="📄", layout="wide")
 
 
 @st.cache_resource(show_spinner="Loading sentence embedding model...")
@@ -48,13 +48,13 @@ def show_review_tab() -> None:
     job_description = st.text_area(
         "Job description",
         height=190,
-        placeholder="Paste the responsibilities and qualifications for this role...",
         key="job_description",
     )
+    st.caption("Paste the responsibilities and qualifications for this role.")
     required_terms_text = st.text_input(
         "Required terms (optional; comma-separated)",
-        placeholder="Python, project management, SQL",
     )
+    st.caption("Separate required skills or terms with commas.")
 
     model_ready = st.session_state.get("trained_model") is not None
     score_mode = st.radio(
@@ -78,6 +78,8 @@ def show_review_tab() -> None:
         accept_multiple_files=True,
         help="Files are processed in this app session and are not saved to disk.",
     )
+    if not resume_files:
+        st.info("No resumes added yet. Enter a job description and upload PDF, DOCX, or TXT files to begin.")
 
     if st.button("Score resumes", type="primary", disabled=not job_description.strip() or not resume_files):
         parsed_resumes: list[tuple[str, str]] = []
@@ -96,32 +98,43 @@ def show_review_tab() -> None:
             if similarity_mode == "Sentence embeddings" and score_mode != "Trained model":
                 if importlib.util.find_spec("sentence_transformers") is None:
                     st.stop()
-                encoder = load_embedding_model()
+                try:
+                    encoder = load_embedding_model()
+                except Exception as error:
+                    st.error(f"Could not load sentence embeddings. Check your connection or switch to TF-IDF. Details: {error}")
+                    st.stop()
 
             required_terms = [term.strip() for term in required_terms_text.split(",") if term.strip()]
             rows = []
             trained_model = st.session_state.get("trained_model") if score_mode == "Trained model" else None
             with st.spinner("Comparing resume text..."):
                 for filename, resume_text in parsed_resumes:
-                    result = score_resume(
-                        job_description=job_description,
-                        resume_text=resume_text,
-                        required_terms=required_terms,
-                        encoder=encoder,
-                        trained_model=trained_model,
-                    )
-                    rows.append(
-                        {
-                            "Resume": filename,
-                            "Match signal": f"{result['score']:.0f}%",
-                            "Text similarity": f"{result['similarity']:.0f}%",
-                            "Required terms": f"{result['coverage']:.0f}%" if required_terms else "Not set",
-                            "Matched terms": ", ".join(result["matched_terms"]) or "None found",
-                            "Missing terms": ", ".join(result["missing_terms"]) or "None",
-                        }
-                    )
-            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-            st.caption("Text similarity and term coverage are approximate. A high score is not a recommendation to hire.")
+                    try:
+                        result = score_resume(
+                            job_description=job_description,
+                            resume_text=resume_text,
+                            required_terms=required_terms,
+                            encoder=encoder,
+                            trained_model=trained_model,
+                        )
+                        rows.append(
+                            {
+                                "Resume": filename,
+                                "Match signal": f"{result['score']:.0f}%",
+                                "Text similarity": f"{result['similarity']:.0f}%",
+                                "Required terms": f"{result['coverage']:.0f}%" if required_terms else "Not set",
+                                "Matched terms": ", ".join(result["matched_terms"]) or "None found",
+                                "Missing terms": ", ".join(result["missing_terms"]) or "None",
+                            }
+                        )
+                    except Exception as error:
+                        st.error(f"Could not score {filename}. Check the text and try again. Details: {error}")
+            if rows:
+                st.success(f"Scored {len(rows)} resume{'s' if len(rows) != 1 else ''}.")
+                st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                st.caption("Text similarity and term coverage are approximate. A high score is not a recommendation to hire.")
+            else:
+                st.warning("No resumes could be scored. Try files with selectable text and score them again.")
 
 
 def show_evaluation_tab() -> None:
@@ -134,6 +147,8 @@ def show_evaluation_tab() -> None:
     st.caption("Use label 1 for a pair that should match and 0 for one that should not. Include varied examples; do not include protected traits as labels or features.")
 
     training_file = st.file_uploader("Labeled examples (CSV)", type=["csv"], key="training_csv")
+    if training_file is None:
+        st.info("No training data loaded. Upload a CSV with job_description, resume_text, and label columns to begin.")
     if training_file is not None:
         try:
             data = pd.read_csv(training_file)
