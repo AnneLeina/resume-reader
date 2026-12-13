@@ -29,6 +29,21 @@ The optional model accepts a CSV with `job_description`, `resume_text`, and bina
 
 Resume text is parsed in the running app and is not written to disk by this project. Do not upload sensitive data unless permitted by your organization's policies. Avoid protected attributes in training examples, and do not use automated scores as the sole basis for hiring, rejection, or any other consequential employment decision. PDF files need selectable text; scanned-image PDFs are not OCR-processed.
 
+## Accounts and preferences
+
+The app can use Supabase Auth for email/password signup, email verification, login, password recovery, and account deletion. Resumes, scores, and trained models remain session-only. Only default required terms and the preferred text representation are stored in Supabase, protected by row-level security so a user can only access their own row.
+
+To enable account features:
+
+1. Create a Supabase project and enable email/password authentication and email confirmation.
+2. Set the app's Supabase project URL and publishable/anon key as Streamlit secrets, using `.streamlit/secrets.toml.example` as the shape. Never put a service-role key in Streamlit secrets or source control.
+3. Apply `supabase/migrations/202612120001_user_preferences.sql` to the project.
+4. Deploy the `delete-account` Edge Function with `supabase functions deploy delete-account`. Keep `verify_jwt` enabled. The function verifies the caller's JWT and derives the user id from that verified identity before deleting the account.
+5. In Supabase Auth email templates, ensure signup confirmation and password recovery emails include the one-time token (`{{ .Token }}`), and make sure email confirmation is enabled. Users enter that code in the app.
+6. Add the deployed Streamlit app URL to Supabase's allowed redirect URLs if you customize email templates to redirect back into the app.
+
+With no Supabase secrets configured, the app continues in guest mode and clearly indicates that account preferences are not saved. Supabase project configuration, email delivery, migration application, and Edge Function deployment are external setup steps; they must be completed before hosted account flows can succeed.
+
 ## Deploy to Streamlit Cloud
 
 1. Push this project to a GitHub repository.
